@@ -30,6 +30,19 @@ export const refreshAccessToken = async (refresh) => {
   return response.data;
 };
 
+export const logoutUser = async () => {
+  const refresh = localStorage.getItem('refresh_token');
+  try {
+    await client.post('/api/auth/logout/', { refresh });
+  } catch {
+    // Proceed with local cleanup even if server is unreachable
+  } finally {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    window.dispatchEvent(new Event('auth_logout'));
+  }
+};
+
 export const exploreDemo = async () => {
   // Call the new idempotent fast-login endpoint
   const response = await client.post('/demo/');

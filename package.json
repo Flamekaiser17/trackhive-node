@@ -13,6 +13,7 @@
     "dev:backend": "npm run dev --prefix apps/backend",
     "dev:frontend": "npm run dev --prefix apps/frontend",
     "build:frontend": "npm run build --prefix apps/frontend",
+    "test": "npm test --prefix apps/backend",
     "test:load": "npm run test:load --prefix apps/backend",
     "prisma:generate": "npm run prisma:generate --prefix apps/backend",
     "prisma:push": "npm run prisma:push --prefix apps/backend"

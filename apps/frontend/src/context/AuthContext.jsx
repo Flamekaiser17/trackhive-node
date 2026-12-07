@@ -1,4 +1,5 @@
 import { createContext, useState, useContext, useEffect } from 'react';
+import { logoutUser } from '../api/endpoints';
 
 const AuthContext = createContext(null);
 
@@ -28,10 +29,8 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const logout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    window.dispatchEvent(new Event('auth_logout'));
+  const logout = async () => {
+    await logoutUser();
     setUser(null);
   };
 

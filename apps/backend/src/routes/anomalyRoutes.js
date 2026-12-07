@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { getOrSetCache } from '../services/cacheService.js';
+import { verifyJWT, requireRole } from '../middlewares/auth.middleware.js';
 
 const router = Router();
+
+router.use(verifyJWT);
 
 /**
  * GET /api/anomalies
@@ -54,10 +57,10 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.patch('/:id/resolve', async (req, res) => {
+router.patch('/:id/resolve', requireRole('ADMIN'), async (req, res) => {
   return res.status(200).json({ message: 'Anomaly resolved successfully' });
 });
-router.patch('/:id/resolve/', async (req, res) => {
+router.patch('/:id/resolve/', requireRole('ADMIN'), async (req, res) => {
   return res.status(200).json({ message: 'Anomaly resolved successfully' });
 });
 

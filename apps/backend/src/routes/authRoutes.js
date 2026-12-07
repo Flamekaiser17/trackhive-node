@@ -1,19 +1,25 @@
 import { Router } from 'express';
 import { authController } from '../controllers/authController.js';
+import { authLimiter } from '../middlewares/rateLimit.middleware.js';
+import { validateBody, authSchemas } from '../middlewares/validate.middleware.js';
 
 const router = Router();
 
-// Registration
-router.post('/register', authController.register);
-router.post('/register/', authController.register);
+// Registration (rate-limited + Zod validated)
+router.post('/register', authLimiter, validateBody(authSchemas.register), authController.register);
+router.post('/register/', authLimiter, validateBody(authSchemas.register), authController.register);
 
-// Login
-router.post('/login', authController.login);
-router.post('/login/', authController.login);
+// Login (rate-limited + Zod validated)
+router.post('/login', authLimiter, validateBody(authSchemas.login), authController.login);
+router.post('/login/', authLimiter, validateBody(authSchemas.login), authController.login);
 
-// Token Refresh
-router.post('/refresh', authController.refresh);
-router.post('/refresh/', authController.refresh);
+// Token Refresh (Zod validated)
+router.post('/refresh', validateBody(authSchemas.refresh), authController.refresh);
+router.post('/refresh/', validateBody(authSchemas.refresh), authController.refresh);
+
+// Logout (Redis token blacklist revocation)
+router.post('/logout', authController.logout);
+router.post('/logout/', authController.logout);
 
 // Demo Login
 router.post('/demo', authController.demo);

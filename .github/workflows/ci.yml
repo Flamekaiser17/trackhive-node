@@ -1,0 +1,84 @@
+name: TrackHive CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-ci:
+    name: Backend CI (Prisma + Unit & Security Tests)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Validate Prisma Schema & Generate Client
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trackhive?schema=public
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/trackhive?schema=public
+        run: |
+          npx prisma validate --schema=apps/backend/prisma/schema.prisma
+          npx prisma generate --schema=apps/backend/prisma/schema.prisma
+
+      - name: Syntax check backend entrypoints
+        run: |
+          node --check apps/backend/src/server.js
+          node --check apps/backend/src/app.js
+
+      - name: Run backend automated tests (Auth, RBAC, Validation)
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci_test_jwt_secret_key
+          JWT_REFRESH_SECRET: ci_test_jwt_refresh_secret_key
+        run: npm test --prefix apps/backend
+
+  frontend-ci:
+    name: Frontend CI (Vite Production Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build React SPA for production
+        run: npm run build --prefix apps/frontend
+
+  deploy-cd:
+    name: Continuous Deployment (Render Gate)
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook (if configured)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "All CI checks passed! Triggering Render deployment..."
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+            echo "Deploy triggered successfully."
+          else
+            echo "CI passed! Add RENDER_DEPLOY_HOOK_URL in GitHub Repo Secrets to enable gated Render CD."
+          fi

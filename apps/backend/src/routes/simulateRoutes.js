@@ -2,8 +2,10 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import geoService from '../services/geoService.js';
 import { getSocketIO } from '../services/dispatchService.js';
+import { verifyJWT, requireRole } from '../middlewares/auth.middleware.js';
 
 const router = Router();
+router.use(verifyJWT, requireRole('ADMIN'));
 let simulationInterval = null;
 
 router.post(['/start', '/start/'], async (req, res) => {

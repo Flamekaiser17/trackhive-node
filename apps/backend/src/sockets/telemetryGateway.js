@@ -3,11 +3,13 @@ import jwt from 'jsonwebtoken';
 import geoService from '../services/geoService.js';
 import prisma from '../config/prisma.js';
 import { anomalyQueue } from '../queues/anomalyQueue.js';
+import { isTokenRevoked } from '../services/tokenBlacklistService.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
 
 /**
  * Resolves and verifies user identity & role strictly from signed JWT token.
+ * Rejects revoked/logged-out tokens via Redis blacklist.
  * @param {string} token
  * @returns {Promise<object|null>}
  */
@@ -19,6 +21,7 @@ async function resolveUserFromToken(token) {
   try {
     const decoded = jwt.verify(cleanToken, JWT_SECRET);
     if (!decoded?.id) return null;
+    if (decoded.jti && (await isTokenRevoked('access', decoded.jti))) return null;
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },

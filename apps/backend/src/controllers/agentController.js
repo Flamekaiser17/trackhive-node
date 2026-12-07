@@ -47,6 +47,12 @@ export const agentController = {
   async updateTelemetry(req, res) {
     try {
       const { agentId } = req.params;
+
+      // Prevent an AGENT from spoofing another driver's telemetry
+      if (req.user?.role === 'AGENT' && req.user.deliveryAgent?.id !== agentId) {
+        return res.status(403).json({ error: 'Forbidden: Agents can only update their own telemetry' });
+      }
+
       const { lat, lng, speed = 0, batteryLevel = 100, status } = req.body;
 
       const pLat = lat !== undefined ? parseFloat(lat) : undefined;

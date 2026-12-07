@@ -1,17 +1,20 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import apiRouter from './routes/index.js';
 import healthRoutes from './routes/healthRoutes.js';
 import { authController } from './controllers/authController.js';
 import errorHandler from './middlewares/error.middleware.js';
+import { apiLimiter } from './middlewares/rateLimit.middleware.js';
 
 const app = express();
 
+app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Root-level healthcheck routes (/health and /health/)
 app.use('/health', healthRoutes);
@@ -38,8 +41,8 @@ app.get('/', (req, res) => {
   });
 });
 
-// Mount modular API routes
-app.use('/api', apiRouter);
+// Mount modular API routes (with general API rate limiting)
+app.use('/api', apiLimiter, apiRouter);
 
 // Global Error Handler Middleware (MUST be mounted after all routes)
 app.use(errorHandler);

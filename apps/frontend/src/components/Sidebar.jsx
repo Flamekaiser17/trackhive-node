@@ -4,6 +4,7 @@ import {
   AlertTriangle, Play, Settings, ShieldCheck,
   Hexagon, User, LogOut, ChevronRight
 } from 'lucide-react';
+import { logoutUser } from '../api/endpoints';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard',  icon: LayoutDashboard },
@@ -147,10 +148,13 @@ const UserCard = () => (
       <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>System Operator</p>
     </div>
 
-    <button style={{ 
-      background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer',
-      padding: '4px', borderRadius: 4, transition: 'all 0.2s'
-    }}
+    <button
+      onClick={() => logoutUser()}
+      title="Sign Out"
+      style={{
+        background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer',
+        padding: '4px', borderRadius: 4, transition: 'all 0.2s'
+      }}
       onMouseEnter={e => e.currentTarget.style.color = 'var(--danger)'}
       onMouseLeave={e => e.currentTarget.style.color = 'var(--text-faint)'}
     >

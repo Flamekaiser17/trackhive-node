@@ -59,6 +59,8 @@ services:
       - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/trackhive?schema=public
       - DIRECT_URL=postgresql://postgres:postgrespassword@postgres:5432/trackhive?schema=public
       - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:-trackhive_docker_jwt_access_secret_2026}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-trackhive_docker_jwt_refresh_secret_2026}
     networks:
       - trackhive-network
 

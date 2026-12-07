@@ -1,12 +1,13 @@
 import React from 'react';
 import { Settings as SettingsIcon, Shield, Server, AlertOctagon, LogOut, Terminal, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { logoutUser } from '../api/endpoints';
 
 const Settings = () => {
 
-  const handleClearSession = () => {
+  const handleClearSession = async () => {
+    await logoutUser();
     localStorage.clear();
-    window.location.href = '/login';
   };
 
   return (

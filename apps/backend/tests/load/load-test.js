@@ -97,6 +97,18 @@ async function runAllBenchmarks() {
     process.exit(1);
   }
 
+  // Acquire Admin JWT once for authenticated load benchmarks
+  let authHeaders = {};
+  try {
+    const demoRes = await fetch(`${TARGET_URL}/demo`, { method: 'POST' });
+    const demoJson = await demoRes.json();
+    if (demoJson?.access) {
+      authHeaders = { Authorization: `Bearer ${demoJson.access}` };
+    }
+  } catch (err) {
+    console.warn(`[LoadTest] Could not fetch demo JWT: ${err.message}`);
+  }
+
   const summaries = [];
 
   // 1. Healthcheck Scenario
@@ -115,6 +127,7 @@ async function runAllBenchmarks() {
     connections: CONNECTIONS,
     duration: DURATION,
     method: 'GET',
+    headers: authHeaders,
     title: 'Orders Query',
   });
   summaries.push(formatSummary('Admin Fetch Orders (/api/orders)', ordersQueryRes));
@@ -125,6 +138,7 @@ async function runAllBenchmarks() {
     connections: CONNECTIONS,
     duration: DURATION,
     method: 'GET',
+    headers: authHeaders,
     title: 'Agents Query',
   });
   summaries.push(formatSummary('Admin Fetch Agents (/api/agents)', agentsQueryRes));
@@ -135,6 +149,7 @@ async function runAllBenchmarks() {
     connections: CONNECTIONS,
     duration: DURATION,
     method: 'GET',
+    headers: authHeaders,
     title: 'Anomalies Query',
   });
   summaries.push(formatSummary('Admin Fetch Anomalies (/api/anomalies)', anomaliesQueryRes));
@@ -145,7 +160,7 @@ async function runAllBenchmarks() {
     connections: CONNECTIONS,
     duration: DURATION,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({
       pickupLat: 28.6315,
       pickupLng: 77.2167,
