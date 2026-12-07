@@ -2,8 +2,7 @@ import { io } from 'socket.io-client';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../src/config/prisma.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
+import { JWT_SECRET } from '../src/config/env.js';
 
 const SERVER_URL = process.env.SOCKET_URL || 'http://localhost:5000';
 const IS_CHAOS_ENABLED = process.argv.includes('--chaos') || true;
@@ -85,6 +84,7 @@ async function ensureAgentsInDb() {
 
     seededAgents.push({
       ...item,
+      userId: user.id,
       agentId: user.deliveryAgent.id,
     });
   }
@@ -147,9 +147,16 @@ async function runSimulation() {
     console.log(`[Admin Feed] Status update: Agent ${data.agentId.slice(0, 8)}... is now ${data.status}`);
   });
 
-  // 2. Individual Agent Sockets
+  // 2. Individual Agent Sockets (each authenticated with its own signed AGENT JWT)
   const agentSockets = agents.map((agent) => {
-    const socket = io(SERVER_URL, { reconnection: false, timeout: 5000 });
+    const agentToken = agent.userId
+      ? jwt.sign({ id: agent.userId, email: agent.email, role: 'AGENT' }, JWT_SECRET, { expiresIn: '15m' })
+      : adminToken;
+    const socket = io(SERVER_URL, {
+      auth: { token: agentToken },
+      reconnection: false,
+      timeout: 5000,
+    });
     socket.on('connect', () => {
       console.log(`[Driver Device] Agent ${agent.name} connected. Setting status AVAILABLE...`);
       socket.emit('agent:status_change', {

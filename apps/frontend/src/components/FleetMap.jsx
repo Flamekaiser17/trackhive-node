@@ -12,9 +12,10 @@ import L from 'leaflet';
 // ── SVG Vehicle Icon Factory ────────────────────────────────────────────────
 
 function makeVehicleIcon(status, speed = 0) {
+  const normalized = (status || '').toUpperCase();
   const isAnomaly = speed > 100;
-  const isAvailable = status === 'AVAILABLE';
-  const isBusy = status === 'BUSY';
+  const isAvailable = normalized === 'AVAILABLE';
+  const isBusy = normalized === 'BUSY';
 
   let fill, glow, pulseClass;
   if (isAnomaly)       { fill = '#f43f5e'; glow = '#f43f5e60'; pulseClass = 'fleet-pulse-red'; }
@@ -92,9 +93,10 @@ const FleetMap = ({ agentPositions = {}, agents = [], orders = [] }) => {
 
   const allAgents = [...mergedAgents, ...liveOnly];
 
-  const activeOrders = orders.filter(
-    (o) => (o.status === 'ASSIGNED' || o.status === 'IN_TRANSIT') && o.pickupLat
-  );
+  const activeOrders = orders.filter((o) => {
+    const s = (o.status || '').toUpperCase();
+    return (s === 'ASSIGNED' || s === 'IN_TRANSIT') && (o.pickupLat ?? o.pickup_lat);
+  });
 
   const center = allAgents[0]?.lat
     ? [allAgents[0].lat, allAgents[0].lng]

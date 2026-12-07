@@ -1,11 +1,12 @@
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import jwt from 'jsonwebtoken';
 import geoService from '../services/geoService.js';
 import prisma from '../config/prisma.js';
+import redis from '../config/redis.js';
+import { JWT_SECRET } from '../config/env.js';
 import { anomalyQueue } from '../queues/anomalyQueue.js';
 import { isTokenRevoked } from '../services/tokenBlacklistService.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
 
 /**
  * Resolves and verifies user identity & role strictly from signed JWT token.
@@ -34,7 +35,20 @@ async function resolveUserFromToken(token) {
 }
 
 /**
- * Real-Time Telemetry Socket Gateway with Handshake Authentication & RBAC Room Authorization
+ * Checks whether an authenticated socket user is authorized to emit telemetry/status
+ * updates for a given target agentId (ADMIN or the owning AGENT).
+ */
+export function canActForAgent(user, targetAgentId) {
+  if (!user || !targetAgentId) return false;
+  if (user.role === 'ADMIN') return true;
+  return user.role === 'AGENT' && user.deliveryAgent?.id === targetAgentId;
+}
+
+/**
+ * Real-Time Telemetry Socket Gateway with:
+ *  - Redis Pub/Sub Adapter (@socket.io/redis-adapter) for horizontal multi-node scaling
+ *  - Handshake JWT Authentication Middleware
+ *  - RBAC Room & Event Authorization (join:room, agent:telemetry, agent:status_change)
  * @param {import('http').Server} httpServer
  */
 export function setupTelemetrySocket(httpServer) {
@@ -45,10 +59,22 @@ export function setupTelemetrySocket(httpServer) {
     },
   });
 
+  // Attach Redis Pub/Sub adapter so rooms & broadcasts work across multiple server instances
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      const pubClient = redis.duplicate();
+      const subClient = redis.duplicate();
+      pubClient.on('error', (err) => console.error('[Socket Redis Pub Error]:', err.message));
+      subClient.on('error', (err) => console.error('[Socket Redis Sub Error]:', err.message));
+      io.adapter(createAdapter(pubClient, subClient));
+      console.log('[Socket.io] Redis Pub/Sub adapter attached for horizontal scaling');
+    } catch (err) {
+      console.warn('[Socket.io] Redis Pub/Sub adapter skipped:', err.message);
+    }
+  }
+
   /**
    * 🛡️ Socket Handshake Authentication Middleware
-   * Extracts token from auth object, authorization header, or handshake query.
-   * Resolves the user and attaches identity to socket.user.
    */
   io.use(async (socket, next) => {
     try {
@@ -58,7 +84,7 @@ export function setupTelemetrySocket(httpServer) {
         socket.handshake.query?.token;
 
       const user = await resolveUserFromToken(token);
-      socket.user = user; // Attached authenticated identity (or null)
+      socket.user = user;
 
       if (user) {
         console.log(`[Socket.io Auth] Authenticated connection from ${user.email} (Role: ${user.role}) [Socket: ${socket.id}]`);
@@ -69,25 +95,17 @@ export function setupTelemetrySocket(httpServer) {
       next();
     } catch (err) {
       console.error('[Socket.io Auth Middleware Error]:', err.message);
-      next(); // Don't crash connection; unauthenticated sockets will be blocked from protected rooms
+      next();
     }
   });
 
   io.on('connection', (socket) => {
     console.log(`[Socket.io] Client connected: ${socket.id}`);
 
-    /**
-     * 🛡️ Authorizes and executes room join requests.
-     * Enforces Role-Based Access Control (RBAC):
-     * - 'room:admin' requires ADMIN role
-     * - 'agent:<id>' requires ADMIN role or identity match with that agent
-     */
     const handleJoinRoom = (roomName) => {
       if (!roomName || typeof roomName !== 'string') return;
-
       const user = socket.user;
 
-      // 1. Authorization check for Command Center Admin Room
       if (roomName === 'room:admin') {
         if (!user || user.role !== 'ADMIN') {
           console.warn(
@@ -100,13 +118,9 @@ export function setupTelemetrySocket(httpServer) {
         }
       }
 
-      // 2. Authorization check for private driver channels (agent:<agentId>)
       if (roomName.startsWith('agent:')) {
         const targetAgentId = roomName.replace(/^agent:/, '');
-        const isSelfAgent = user?.deliveryAgent?.id === targetAgentId;
-        const isAdmin = user?.role === 'ADMIN';
-
-        if (!isAdmin && !isSelfAgent) {
+        if (!canActForAgent(user, targetAgentId)) {
           console.warn(
             `[Socket.io Security Alert] Blocked cross-tenant eavesdropping: Socket ${socket.id} attempted to join ${roomName}`
           );
@@ -117,13 +131,11 @@ export function setupTelemetrySocket(httpServer) {
         }
       }
 
-      // Authorization passed: join room
       socket.join(roomName);
       console.log(`[Socket.io] Socket ${socket.id} (${user?.role || 'GUEST'}:${user?.email || 'anon'}) authorized & joined: ${roomName}`);
       socket.emit('joined', { room: roomName, role: user?.role || 'GUEST' });
     };
 
-    // Room join event handlers
     socket.on('join:room', handleJoinRoom);
     socket.on('join', (data) => {
       const room = typeof data === 'string' ? data : data?.room;
@@ -131,15 +143,25 @@ export function setupTelemetrySocket(httpServer) {
     });
 
     /**
-     * Event: agent:telemetry
+     * Event: agent:telemetry (Protected by Auth + RBAC/Ownership)
      * Payload: { agentId, lat, lng, speed, battery }
      */
     socket.on('agent:telemetry', async (data) => {
       try {
-        const { agentId, lat, lng, speed = 0, battery = 100 } = data;
+        const { agentId, lat, lng, speed = 0, battery = 100 } = data || {};
 
         if (!agentId || lat === undefined || lng === undefined) {
           return socket.emit('error', { message: 'agentId, lat, and lng are required' });
+        }
+
+        if (!canActForAgent(socket.user, agentId)) {
+          console.warn(
+            `[Socket.io Security Alert] Blocked unauthorized agent:telemetry for ${agentId} from socket ${socket.id} (User: ${socket.user?.email || 'Anonymous'})`
+          );
+          return socket.emit('error', {
+            code: 'UNAUTHORIZED',
+            message: 'Access Denied: Not authorized to publish telemetry for this agent',
+          });
         }
 
         // 1. Hot state update in Upstash Redis (GEOADD + Hash with TTL)
@@ -154,10 +176,8 @@ export function setupTelemetrySocket(httpServer) {
           timestamp: Date.now(),
         };
 
-        // 2. Broadcast moved event to command center admin room
+        // 2. Broadcast moved event to command center admin room & agent's room (via Redis Pub/Sub across nodes)
         io.to('room:admin').emit('fleet:agent_moved', telemetryPayload);
-
-        // Also broadcast to the agent's dedicated room
         io.to(`agent:${agentId}`).emit('agent:telemetry_ack', telemetryPayload);
 
         // 3. Speed Anomaly Trigger (> 100 km/h) -> Dispatch to BullMQ
@@ -178,24 +198,32 @@ export function setupTelemetrySocket(httpServer) {
     });
 
     /**
-     * Event: agent:status_change
+     * Event: agent:status_change (Protected by Auth + RBAC/Ownership)
      * Payload: { agentId, status } ('AVAILABLE' | 'BUSY' | 'OFFLINE')
      */
     socket.on('agent:status_change', async (data) => {
       try {
-        const { agentId, status } = data;
+        const { agentId, status } = data || {};
         const validStatuses = ['AVAILABLE', 'BUSY', 'OFFLINE'];
 
         if (!agentId || !validStatuses.includes(status)) {
           return socket.emit('error', { message: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
         }
 
-        // If agent goes offline, remove from geospatial indexing
+        if (!canActForAgent(socket.user, agentId)) {
+          console.warn(
+            `[Socket.io Security Alert] Blocked unauthorized agent:status_change for ${agentId} from socket ${socket.id} (User: ${socket.user?.email || 'Anonymous'})`
+          );
+          return socket.emit('error', {
+            code: 'UNAUTHORIZED',
+            message: 'Access Denied: Not authorized to update status for this agent',
+          });
+        }
+
         if (status === 'OFFLINE') {
           await geoService.removeAgentLocation(agentId);
         }
 
-        // Update status in PostgreSQL if agent exists
         try {
           const agent = await prisma.deliveryAgent.findUnique({ where: { id: agentId } });
           if (agent) {
@@ -208,7 +236,6 @@ export function setupTelemetrySocket(httpServer) {
           console.warn(`[Socket.io] DB agent status update skipped: ${dbErr.message}`);
         }
 
-        // Broadcast to command center
         const statusPayload = {
           agentId,
           status,
@@ -223,7 +250,6 @@ export function setupTelemetrySocket(httpServer) {
       }
     });
 
-    // Graceful disconnect handling
     socket.on('disconnect', (reason) => {
       console.log(`[Socket.io] Client disconnected: ${socket.id} (${reason})`);
     });

@@ -50,15 +50,16 @@ export const FleetProvider = ({ children }) => {
       ]);
 
       // Normalize Agent Data (Always use lat/lng internally)
-      const normalizedAgents = (Array.isArray(aData) ? aData : (aData.results || [])).map(a => ({
+      const rawAgents = Array.isArray(aData) ? aData : (aData?.agents || aData?.results || []);
+      const normalizedAgents = rawAgents.map(a => ({
         ...a,
-        lat: a.current_lat || a.lat,
-        lng: a.current_lng || a.lng,
-        speed: a.current_speed || a.speed || 0,
-        battery_level: a.battery_level || 100,
+        lat: a.lat ?? a.currentLat ?? a.current_lat,
+        lng: a.lng ?? a.currentLng ?? a.current_lng,
+        speed: a.speed ?? a.currentSpeed ?? a.current_speed ?? 0,
+        battery_level: a.battery_level ?? a.batteryLevel ?? 100,
         km_today: a.total_km_today || 0,
         orders_today: a.orders_last_4hrs || 0,
-        username: a.username || a.user?.username || `Agent_${a.id}`
+        username: a.username || a.user?.username || a.user?.email?.split('@')[0] || `Agent_${a.id}`
       }));
 
       setAgents(normalizedAgents);

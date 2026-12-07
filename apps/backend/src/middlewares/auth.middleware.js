@@ -1,10 +1,9 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/prisma.js';
+import { JWT_SECRET } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { isTokenRevoked } from '../services/tokenBlacklistService.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
 
 /**
  * auth.middleware.js

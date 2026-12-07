@@ -8,6 +8,8 @@ const { default: redis } = await import('../../src/config/redis.js');
 const { verifyJWT, requireRole } = await import('../../src/middlewares/auth.middleware.js');
 const { generateTokens } = await import('../../src/controllers/authController.js');
 const { agentController } = await import('../../src/controllers/agentController.js');
+const { canActForAgent } = await import('../../src/sockets/telemetryGateway.js');
+const { isTokenRevoked } = await import('../../src/services/tokenBlacklistService.js');
 
 describe('Auth Middleware, RBAC & Ownership Guards', () => {
   const originalFindUnique = prisma.user.findUnique;
@@ -89,5 +91,29 @@ describe('Auth Middleware, RBAC & Ownership Guards', () => {
 
     await agentController.updateTelemetry(req, res);
     assert.equal(res.statusCode, 403);
+  });
+
+  it('canActForAgent enforces socket RBAC & agent ownership', () => {
+    assert.equal(canActForAgent(null, 'agent-1'), false);
+    assert.equal(canActForAgent({ role: 'AGENT', deliveryAgent: { id: 'agent-1' } }, 'agent-2'), false);
+    assert.equal(canActForAgent({ role: 'AGENT', deliveryAgent: { id: 'agent-1' } }, 'agent-1'), true);
+    assert.equal(canActForAgent({ role: 'ADMIN' }, 'agent-2'), true);
+  });
+
+  it('isTokenRevoked fails closed with 503 when Redis is unavailable and fail-closed is enabled', async () => {
+    const prevFlag = process.env.TOKEN_BLACKLIST_FAIL_CLOSED;
+    process.env.TOKEN_BLACKLIST_FAIL_CLOSED = 'true';
+    const originalStatus = Object.getOwnPropertyDescriptor(redis, 'status');
+    Object.defineProperty(redis, 'status', { value: 'end', configurable: true });
+
+    try {
+      await assert.rejects(
+        () => isTokenRevoked('access', 'some-jti'),
+        (err) => err.statusCode === 503
+      );
+    } finally {
+      process.env.TOKEN_BLACKLIST_FAIL_CLOSED = prevFlag;
+      if (originalStatus) Object.defineProperty(redis, 'status', originalStatus);
+    }
   });
 });

@@ -62,7 +62,23 @@ export const getProfile = async () => {
 export const getAgents = async (params = {}) => {
   const response = await client.get('/api/agents/', { params });
   const data = response.data;
-  return Array.isArray(data) ? data : (data?.results || []);
+  const rawAgents = Array.isArray(data) ? data : (data?.agents || data?.results || []);
+
+  return rawAgents.map((a) => ({
+    ...a,
+    id: a.id,
+    status: (a.status || 'OFFLINE').toLowerCase(),
+    lat: a.currentLat ?? a.current_lat ?? a.lat,
+    lng: a.currentLng ?? a.current_lng ?? a.lng,
+    current_lat: a.currentLat ?? a.current_lat ?? a.lat,
+    current_lng: a.currentLng ?? a.current_lng ?? a.lng,
+    speed: a.currentSpeed ?? a.current_speed ?? a.speed ?? 0,
+    current_speed: a.currentSpeed ?? a.current_speed ?? a.speed ?? 0,
+    battery_level: a.batteryLevel ?? a.battery_level ?? 100,
+    is_simulated: a.isSimulated ?? a.is_simulated ?? false,
+    username: a.username || a.user?.username || a.user?.email?.split('@')[0] || `Agent_${String(a.id).slice(0, 6)}`,
+    email: a.email || a.user?.email,
+  }));
 };
 
 export const getAgentDetail = async (id) => {

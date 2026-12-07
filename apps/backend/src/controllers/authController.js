@@ -2,10 +2,8 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/prisma.js';
+import { JWT_SECRET, JWT_REFRESH_SECRET } from '../config/env.js';
 import { revokeToken, isTokenRevoked } from '../services/tokenBlacklistService.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'trackhive_super_secret_jwt_refresh_key_2026_production';
 
 /**
  * Generate standard Access (15m) and Refresh (7d) JWT tokens with unique `jti` claims
@@ -176,7 +174,7 @@ export const authController = {
       });
     } catch (error) {
       console.error('[authController.refresh]', error);
-      return res.status(500).json({ error: 'Token refresh failed' });
+      return res.status(error.statusCode || 500).json({ error: error.message || 'Token refresh failed' });
     }
   },
 
@@ -296,7 +294,7 @@ export const authController = {
       });
     } catch (error) {
       console.error('[authController.profile]', error);
-      return res.status(500).json({ error: 'Failed to load profile' });
+      return res.status(error.statusCode || 500).json({ error: error.message || 'Failed to load profile' });
     }
   },
 };
