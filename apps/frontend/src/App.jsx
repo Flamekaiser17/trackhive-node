@@ -175,10 +175,9 @@ const TrackHiveApp = () => {
         setIsVerifying(false);
         return;
       }
-      // Token exists — treat as authenticated immediately (optimistic auth).
-      // Our token format is `token-<userId>` (not JWT), so we don't need to decode.
-      // We still fire a background profile check, but we NEVER log the user out
-      // on a transient network failure — only on explicit 401.
+      // Token exists — treat as authenticated immediately (optimistic auth)
+      // while verifying session & triggering silent token refresh if expired.
+      // Only log the user out on explicit 401 (never on transient network errors).
       setIsAuthenticated(true);
       setIsVerifying(false);
       try {

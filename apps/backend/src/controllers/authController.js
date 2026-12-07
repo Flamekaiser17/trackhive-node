@@ -7,7 +7,7 @@ const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'trackhive_super_se
 
 /**
  * Generate standard Access (15m) and Refresh (7d) JWT tokens
- * @param {object} user 
+ * @param {object} user
  * @returns {{ access: string, refresh: string }}
  */
 export function generateTokens(user) {
@@ -25,33 +25,35 @@ export function generateTokens(user) {
 
 export const authController = {
   /**
-   * Register a new user with hashed password and role assignment
+   * Register a new Delivery Agent user with bcrypt-hashed password.
+   * Public signup always assigns AGENT role to prevent privilege escalation.
    */
   async register(req, res) {
     try {
-      const { email, password, role = 'AGENT' } = req.body;
+      const { email, password } = req.body;
       if (!email || !password) {
         return res.status(400).json({ error: 'Email and password are required' });
       }
 
+      const normalizedEmail = String(email).trim().toLowerCase();
       if (password.length < 6) {
         return res.status(400).json({ error: 'Password must be at least 6 characters long' });
       }
 
-      const existingUser = await prisma.user.findUnique({ where: { email } });
+      const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
       if (existingUser) {
         return res.status(409).json({ error: 'Email already registered. Please sign in instead.' });
       }
 
-      // Hash password using bcrypt salt rounds = 10
+      // Hash password using bcrypt (10 salt rounds)
       const hashedPassword = await bcrypt.hash(password, 10);
 
       const user = await prisma.user.create({
         data: {
-          email,
+          email: normalizedEmail,
           password: hashedPassword,
-          role: role.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'AGENT',
-          ...(role.toUpperCase() === 'AGENT' ? { deliveryAgent: { create: {} } } : {}),
+          role: 'AGENT',
+          deliveryAgent: { create: {} },
         },
         include: {
           deliveryAgent: true,
@@ -78,7 +80,7 @@ export const authController = {
   },
 
   /**
-   * Authenticate user with password comparison and JWT issuance
+   * Authenticate user with strict bcrypt password comparison and JWT issuance
    */
   async login(req, res) {
     try {
@@ -87,31 +89,20 @@ export const authController = {
         return res.status(400).json({ error: 'Email and password are required' });
       }
 
+      const normalizedEmail = String(email).trim().toLowerCase();
       const user = await prisma.user.findUnique({
-        where: { email },
+        where: { email: normalizedEmail },
         include: { deliveryAgent: true },
       });
 
+      // Uniform error message to prevent user enumeration
       if (!user) {
-        return res.status(401).json({ error: 'Invalid credentials. User not found.' });
+        return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
-      // Verify bcrypt password or fallback to legacy plain-text
-      let isPasswordMatch = await bcrypt.compare(password, user.password).catch(() => false);
-
-      // Graceful migration fallback for legacy seeded users
-      if (!isPasswordMatch && user.password === password) {
-        isPasswordMatch = true;
-        // Upgrade legacy plain-text password to hashed bcrypt
-        const upgradedHash = await bcrypt.hash(password, 10);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { password: upgradedHash },
-        });
-      }
-
+      const isPasswordMatch = await bcrypt.compare(password, user.password).catch(() => false);
       if (!isPasswordMatch) {
-        return res.status(401).json({ error: 'Invalid credentials. Incorrect password.' });
+        return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
       const tokens = generateTokens(user);
@@ -134,26 +125,20 @@ export const authController = {
   },
 
   /**
-   * Refresh access token using valid refresh token
+   * Refresh access token using a cryptographically verified refresh JWT
    */
   async refresh(req, res) {
     try {
       const { refresh } = req.body;
-      if (!refresh) {
+      if (!refresh || typeof refresh !== 'string') {
         return res.status(400).json({ error: 'Refresh token is required' });
       }
 
-      let decoded = null;
+      let decoded;
       try {
         decoded = jwt.verify(refresh, JWT_REFRESH_SECRET);
       } catch (err) {
-        // Fallback for legacy refresh tokens (e.g. refresh-<id>)
-        if (typeof refresh === 'string' && refresh.startsWith('refresh-')) {
-          const legacyId = refresh.replace('refresh-', '');
-          decoded = { id: legacyId };
-        } else {
-          return res.status(401).json({ error: 'Invalid or expired refresh token' });
-        }
+        return res.status(401).json({ error: 'Invalid or expired refresh token' });
       }
 
       const user = await prisma.user.findUnique({
@@ -214,53 +199,42 @@ export const authController = {
   },
 
   /**
-   * Get user profile from verified token
+   * Get authenticated user profile from verified Bearer JWT
    */
   async profile(req, res) {
     try {
       const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ error: 'Missing or invalid authorization token' });
+      }
+
       const token = authHeader.replace(/^Bearer\s+/, '').trim();
-
-      let userId = null;
-
-      // Try JWT verification
+      let decoded;
       try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        userId = decoded.id;
-      } catch (e) {
-        // Fallback for legacy format
-        userId = token.replace(/^token-/, '').trim();
+        decoded = jwt.verify(token, JWT_SECRET);
+      } catch (err) {
+        return res.status(401).json({ error: 'Invalid or expired access token' });
       }
 
-      let user = null;
-      if (userId && userId.length > 10) {
-        user = await prisma.user.findUnique({
-          where: { id: userId },
-          include: { deliveryAgent: true },
-        });
-      }
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.id },
+        include: { deliveryAgent: true },
+      });
 
       if (!user) {
-        user = await prisma.user.findFirst({
-          where: { role: 'ADMIN' },
-          include: { deliveryAgent: true },
-        });
+        return res.status(401).json({ error: 'User not found' });
       }
 
       return res.status(200).json({
-        id: user?.id || 'demo-admin-id',
-        email: user?.email || 'admin@trackhive.io',
-        username: user?.email ? user.email.split('@')[0] : 'admin',
-        role: user?.role || 'ADMIN',
+        id: user.id,
+        email: user.email,
+        username: user.email.split('@')[0],
+        role: user.role,
+        deliveryAgent: user.deliveryAgent,
       });
     } catch (error) {
       console.error('[authController.profile]', error);
-      return res.status(200).json({
-        id: 'demo-admin-id',
-        email: 'admin@trackhive.io',
-        username: 'admin',
-        role: 'ADMIN',
-      });
+      return res.status(500).json({ error: 'Failed to load profile' });
     }
   },
 };

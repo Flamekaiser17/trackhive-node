@@ -7,49 +7,27 @@ import { anomalyQueue } from '../queues/anomalyQueue.js';
 const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
 
 /**
- * Resolves and verifies user identity & role from authorization token.
- * Supports standard JWT tokens, Bearer token, and legacy 'token-<userId>' schema.
+ * Resolves and verifies user identity & role strictly from signed JWT token.
  * @param {string} token
  * @returns {Promise<object|null>}
  */
 async function resolveUserFromToken(token) {
-  if (!token) return null;
+  if (!token || typeof token !== 'string') return null;
   const cleanToken = token.replace(/^Bearer\s+/i, '').trim();
   if (!cleanToken) return null;
 
-  let userId = null;
-
-  // 1. Try JWT verification first
   try {
     const decoded = jwt.verify(cleanToken, JWT_SECRET);
-    userId = decoded.id;
+    if (!decoded?.id) return null;
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      include: { deliveryAgent: true },
+    });
+    return user;
   } catch (err) {
-    // 2. Fallback to legacy format
-    userId = cleanToken.replace(/^token-/, '').trim();
+    return null;
   }
-
-  let user = null;
-  // If token carries a UUID / Prisma ID
-  if (userId && userId.length > 10) {
-    user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { deliveryAgent: true },
-    });
-  }
-
-  // Fallback for admin / demo tokens
-  if (!user && (userId === 'admin' || cleanToken.includes('admin') || cleanToken.includes('demo'))) {
-    user = await prisma.user.findFirst({
-      where: { role: 'ADMIN' },
-      include: { deliveryAgent: true },
-    });
-    // Resilient fallback if DB query returned nothing
-    if (!user) {
-      user = { id: 'admin-default', email: 'admin@trackhive.io', role: 'ADMIN' };
-    }
-  }
-
-  return user;
 }
 
 /**

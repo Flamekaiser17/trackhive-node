@@ -12,14 +12,16 @@ export const loginUser = async (email, password) => {
   const { access, refresh } = response.data;
   localStorage.setItem('access_token', access);
   localStorage.setItem('refresh_token', refresh);
+  window.dispatchEvent(new Event('auth_login'));
   return response.data;
 };
 
-export const registerUser = async (email, password, role = 'AGENT') => {
-  const response = await client.post('/api/auth/register/', { email, password, role });
+export const registerUser = async (email, password) => {
+  const response = await client.post('/api/auth/register/', { email, password });
   const { access, refresh } = response.data;
   localStorage.setItem('access_token', access);
   localStorage.setItem('refresh_token', refresh);
+  window.dispatchEvent(new Event('auth_login'));
   return response.data;
 };
 
@@ -34,6 +36,7 @@ export const exploreDemo = async () => {
   const { access, refresh } = response.data;
   localStorage.setItem('access_token', access);
   localStorage.setItem('refresh_token', refresh);
+  window.dispatchEvent(new Event('auth_login'));
   return response.data;
 };
 

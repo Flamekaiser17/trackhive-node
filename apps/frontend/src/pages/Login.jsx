@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LogIn, UserPlus, Mail, Lock, AlertTriangle, Hexagon, Zap, Shield, Bike } from 'lucide-react';
+import { LogIn, UserPlus, Mail, Lock, AlertTriangle, Hexagon, Zap, Bike } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { loginUser, registerUser, exploreDemo } from '../api/endpoints';
 
@@ -127,7 +127,6 @@ const Login = ({ onLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState('AGENT');
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState('');
@@ -156,7 +155,7 @@ const Login = ({ onLogin }) => {
     setLoading(true);
     try {
       if (isSignUp) {
-        await registerUser(email, password, role);
+        await registerUser(email, password);
         setSuccessMsg('Account created successfully! Redirecting…');
       } else {
         await loginUser(email, password);
@@ -350,56 +349,22 @@ const Login = ({ onLogin }) => {
             required
           />
 
-          {/* Role selector for registration */}
+          {/* Account role info for public registration */}
           {isSignUp && (
-            <div style={{ marginBottom: 4 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: 6 }}>
-                Account Role
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setRole('AGENT')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    padding: '10px 8px',
-                    borderRadius: 8,
-                    border: `1.5px solid ${role === 'AGENT' ? '#6C63FF' : '#2A2A3A'}`,
-                    background: role === 'AGENT' ? 'rgba(108,99,255,0.12)' : 'rgba(255,255,255,0.02)',
-                    color: role === 'AGENT' ? '#fff' : '#8B8BA7',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Bike size={15} color={role === 'AGENT' ? '#6C63FF' : '#8B8BA7'} />
-                  Delivery Agent
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRole('ADMIN')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    padding: '10px 8px',
-                    borderRadius: 8,
-                    border: `1.5px solid ${role === 'ADMIN' ? '#6C63FF' : '#2A2A3A'}`,
-                    background: role === 'ADMIN' ? 'rgba(108,99,255,0.12)' : 'rgba(255,255,255,0.02)',
-                    color: role === 'ADMIN' ? '#fff' : '#8B8BA7',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Shield size={15} color={role === 'ADMIN' ? '#6C63FF' : '#8B8BA7'} />
-                  Ops Admin
-                </button>
-              </div>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid rgba(108,99,255,0.28)',
+              background: 'rgba(108,99,255,0.08)',
+              color: '#C7C3FF',
+              fontSize: 12,
+              fontWeight: 600,
+            }}>
+              <Bike size={15} color="#6C63FF" />
+              <span>Registers as Delivery Agent · Use Demo below for Admin</span>
             </div>
           )}
 

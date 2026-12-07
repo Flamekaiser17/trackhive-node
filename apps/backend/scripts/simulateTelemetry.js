@@ -1,5 +1,9 @@
 import { io } from 'socket.io-client';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import prisma from '../src/config/prisma.js';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'trackhive_super_secret_jwt_access_key_2026_production';
 
 const SERVER_URL = process.env.SOCKET_URL || 'http://localhost:5000';
 const IS_CHAOS_ENABLED = process.argv.includes('--chaos') || true;
@@ -44,10 +48,11 @@ async function ensureAgentsInDb() {
     });
 
     if (!user) {
+      const hashedPassword = await bcrypt.hash('password123', 10);
       user = await prisma.user.create({
         data: {
           email: item.email,
-          password: 'password123',
+          password: hashedPassword,
           role: 'AGENT',
           deliveryAgent: {
             create: {
@@ -101,9 +106,28 @@ async function runSimulation() {
 
   console.log(`\nConnecting to TrackHive Telemetry Gateway at ${SERVER_URL}...`);
 
-  // 1. Command Center Admin Socket (with Admin Bearer Auth)
+  // Ensure an Admin user exists and mint a real signed JWT for the simulator listener
+  let adminToken = '';
+  try {
+    let admin = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
+    if (!admin) {
+      const hashedPassword = await bcrypt.hash('demopassword123', 10);
+      admin = await prisma.user.create({
+        data: {
+          email: 'admin@trackhive.io',
+          password: hashedPassword,
+          role: 'ADMIN',
+        },
+      });
+    }
+    adminToken = jwt.sign({ id: admin.id, email: admin.email, role: admin.role }, JWT_SECRET, { expiresIn: '15m' });
+  } catch (err) {
+    console.warn('[Setup] Could not mint Admin JWT from DB:', err.message);
+  }
+
+  // 1. Command Center Admin Socket (with signed JWT Bearer Auth)
   const adminSocket = io(SERVER_URL, {
-    auth: { token: 'token-admin' },
+    auth: { token: adminToken },
     reconnection: false,
     timeout: 5000,
   });
