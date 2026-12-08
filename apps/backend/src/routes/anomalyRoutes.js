@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { getOrSetCache } from '../services/cacheService.js';
 import { verifyJWT, requireRole } from '../middlewares/auth.middleware.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
 
@@ -9,13 +10,10 @@ router.use(verifyJWT);
 
 /**
  * GET /api/anomalies
- * Optimizations:
- *   - Enforce pagination limit: default 50 records.
- *   - Selective projection with composite index (detected_at DESC).
- *   - 10-second read-through cache for admin polling.
  */
-router.get('/', async (req, res) => {
-  try {
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit || '50', 10), 100);
     const cacheKey = `cache:anomalies:limit_${limit}`;
 
@@ -51,11 +49,8 @@ router.get('/', async (req, res) => {
     });
 
     return res.status(200).json(formatted);
-  } catch (error) {
-    console.error('[anomalyRoutes] Error fetching anomalies:', error);
-    return res.status(500).json({ error: 'Failed to fetch anomalies' });
-  }
-});
+  })
+);
 
 router.patch('/:id/resolve', requireRole('ADMIN'), async (req, res) => {
   return res.status(200).json({ message: 'Anomaly resolved successfully' });

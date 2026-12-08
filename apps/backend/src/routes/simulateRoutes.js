@@ -1,17 +1,17 @@
 import { Router } from 'express';
-import prisma from '../config/prisma.js';
 import geoService from '../services/geoService.js';
 import { getSocketIO } from '../services/dispatchService.js';
 import { verifyJWT, requireRole } from '../middlewares/auth.middleware.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
 router.use(verifyJWT, requireRole('ADMIN'));
 let simulationInterval = null;
 
-router.post(['/start', '/start/'], async (req, res) => {
-  try {
+router.post(
+  ['/start', '/start/'],
+  asyncHandler(async (req, res) => {
     const agentCount = Number(req.body.agent_count || 50);
-    const io = getSocketIO();
 
     if (simulationInterval) {
       clearInterval(simulationInterval);
@@ -56,11 +56,8 @@ router.post(['/start', '/start/'], async (req, res) => {
       message: `Chaos Hub simulation active with ${agentCount} nodes`,
       agent_count: agentCount,
     });
-  } catch (error) {
-    console.error('[Simulate.start]', error);
-    return res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
 router.post(['/stop', '/stop/'], (req, res) => {
   if (simulationInterval) {
@@ -74,4 +71,3 @@ router.post(['/stop', '/stop/'], (req, res) => {
 });
 
 export default router;
-

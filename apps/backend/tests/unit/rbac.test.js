@@ -89,8 +89,8 @@ describe('Auth Middleware, RBAC & Ownership Guards', () => {
       },
     };
 
-    await agentController.updateTelemetry(req, res);
-    assert.equal(res.statusCode, 403);
+    const err = await new Promise((resolve) => agentController.updateTelemetry(req, res, resolve));
+    assert.equal(err.statusCode, 403);
   });
 
   it('canActForAgent enforces socket RBAC & agent ownership', () => {

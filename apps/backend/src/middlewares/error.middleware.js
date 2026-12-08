@@ -34,6 +34,7 @@ export const errorHandler = (err, req, res, next) => {
   const response = {
     statusCode: error.statusCode,
     success: false,
+    error: error.message,
     message: error.message,
     errors: error.errors || [],
     ...(process.env.NODE_ENV === 'development' ? { stack: error.stack } : {}),

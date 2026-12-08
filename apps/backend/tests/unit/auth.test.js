@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 const { default: prisma } = await import('../../src/config/prisma.js');
 const { default: redis } = await import('../../src/config/redis.js');
 const { authController, generateTokens } = await import('../../src/controllers/authController.js');
+const { errorHandler } = await import('../../src/middlewares/error.middleware.js');
 
 function createMockRes() {
   return {
@@ -22,6 +23,22 @@ function createMockRes() {
       return this;
     },
   };
+}
+
+/**
+ * Invokes an asyncHandler-wrapped controller and routes any forwarded error
+ * through the global errorHandler, matching Express runtime behavior.
+ */
+async function invokeHandler(handler, req) {
+  const res = createMockRes();
+  let forwardedErr = null;
+  await handler(req, res, (err) => {
+    forwardedErr = err;
+  });
+  if (forwardedErr) {
+    errorHandler(forwardedErr, { method: 'POST', originalUrl: '/test' }, res, () => {});
+  }
+  return res;
 }
 
 describe('Auth Controller & JWT Security', () => {
@@ -76,9 +93,7 @@ describe('Auth Controller & JWT Security', () => {
     const req = {
       body: { email: '  Driver@TrackHive.io ', password: 'secret123', role: 'ADMIN' },
     };
-    const res = createMockRes();
-
-    await authController.register(req, res);
+    const res = await invokeHandler(authController.register, req);
 
     assert.equal(res.statusCode, 201);
     assert.equal(createdData.email, 'driver@trackhive.io');
@@ -89,19 +104,21 @@ describe('Auth Controller & JWT Security', () => {
     assert.ok(res.body.refresh);
   });
 
-  it('register rejects duplicate email with 409 Conflict', async () => {
+  it('register rejects duplicate email with 409 Conflict via errorHandler', async () => {
     prisma.user.findUnique = async () => ({ id: 'existing-id' });
     const req = { body: { email: 'taken@trackhive.io', password: 'secret123' } };
-    const res = createMockRes();
+    const res = await invokeHandler(authController.register, req);
 
-    await authController.register(req, res);
     assert.equal(res.statusCode, 409);
+    assert.ok(res.body.error);
+    assert.equal(res.body.error, res.body.message);
   });
 
   it('login returns uniform 401 for missing user and wrong password', async () => {
     prisma.user.findUnique = async () => null;
-    const res1 = createMockRes();
-    await authController.login({ body: { email: 'missing@trackhive.io', password: 'pw' } }, res1);
+    const res1 = await invokeHandler(authController.login, {
+      body: { email: 'missing@trackhive.io', password: 'pw' },
+    });
 
     const hashedPassword = await bcrypt.hash('correctpass', 4);
     prisma.user.findUnique = async () => ({
@@ -110,8 +127,9 @@ describe('Auth Controller & JWT Security', () => {
       password: hashedPassword,
       role: 'AGENT',
     });
-    const res2 = createMockRes();
-    await authController.login({ body: { email: 'real@trackhive.io', password: 'wrong' } }, res2);
+    const res2 = await invokeHandler(authController.login, {
+      body: { email: 'real@trackhive.io', password: 'wrong' },
+    });
 
     assert.equal(res1.statusCode, 401);
     assert.equal(res2.statusCode, 401);
@@ -119,8 +137,9 @@ describe('Auth Controller & JWT Security', () => {
   });
 
   it('refresh rejects legacy refresh-<id> strings and blacklists rotated refresh tokens', async () => {
-    const legacyRes = createMockRes();
-    await authController.refresh({ body: { refresh: 'refresh-12345' } }, legacyRes);
+    const legacyRes = await invokeHandler(authController.refresh, {
+      body: { refresh: 'refresh-12345' },
+    });
     assert.equal(legacyRes.statusCode, 401);
 
     const user = { id: 'u-3', email: 'a@trackhive.io', role: 'ADMIN', deliveryAgent: null };
@@ -136,15 +155,13 @@ describe('Auth Controller & JWT Security', () => {
     prisma.user.findUnique = async () => user;
 
     // First refresh succeeds and revokes old jti
-    const okRes = createMockRes();
-    await authController.refresh({ body: { refresh } }, okRes);
+    const okRes = await invokeHandler(authController.refresh, { body: { refresh } });
     assert.equal(okRes.statusCode, 200);
     assert.ok(okRes.body.access);
     assert.ok(revokedSet.has(`bl:refresh:${decoded.jti}`));
 
     // Reusing the same refresh token is blocked
-    const replayRes = createMockRes();
-    await authController.refresh({ body: { refresh } }, replayRes);
+    const replayRes = await invokeHandler(authController.refresh, { body: { refresh } });
     assert.equal(replayRes.statusCode, 401);
   });
 });
