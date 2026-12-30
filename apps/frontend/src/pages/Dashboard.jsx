@@ -10,7 +10,7 @@
  */
 
 import { useState, useContext, useCallback, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Radio, AlertTriangle, Layers, BarChart3, 
   MapPin, CheckCircle, X, ChevronRight, Users, Package, Zap 
@@ -22,11 +22,12 @@ import MetricsBar from '../components/MetricsBar';
 import AnomalyFeed from '../components/AnomalyFeed';
 import ControlDock from '../components/ControlDock';
 import { FleetContext } from '../context/FleetContext';
-
-const NODE_BACKEND = import.meta.env.VITE_NODE_URL || 'http://localhost:5000';
+import { getOrders } from '../api/endpoints';
+import { WS_BASE_URL } from '../config';
 
 const Dashboard = ({ onNavigate }) => {
-  const { orders: contextOrders } = useContext(FleetContext);
+  const reducedMotion = useReducedMotion();
+  const { agents: contextAgents, orders: contextOrders } = useContext(FleetContext);
 
   // View mode: 'deck' (Command Center) or 'analytics' (Legacy HUD)
   const [viewMode, setViewMode] = useState('deck');
@@ -46,16 +47,12 @@ const Dashboard = ({ onNavigate }) => {
     emit,
   } = useNodeSocket();
 
-  // Fetch active orders from Node.js backend on mount & periodically
+  // Fetch active orders using authenticated Axios client
   const fetchNodeOrders = useCallback(async () => {
     try {
-      const res = await fetch(`${NODE_BACKEND}/api/orders`);
-      if (res.ok) {
-        const data = await res.json();
-        setActiveOrders(data.orders || []);
-      }
+      const ordersList = await getOrders();
+      setActiveOrders(ordersList || []);
     } catch {
-      // Fallback to context orders if Node backend request fails
       if (contextOrders?.length) setActiveOrders(contextOrders);
     }
   }, [contextOrders]);
@@ -138,39 +135,53 @@ const Dashboard = ({ onNavigate }) => {
           </div>
           <span style={{ fontSize: 11, color: '#52525b' }}>|</span>
           <span style={{ fontSize: 11, color: '#71717a', fontFamily: 'monospace' }}>
-            ws://localhost:5000 • Upstash Redis GEO • Supabase ACID
+            {WS_BASE_URL} • Upstash Redis GEO • Supabase ACID
           </span>
         </div>
 
-        {/* Right: View Mode Toggle */}
+        {/* Right: View Mode Toggle (with reduced-motion layoutId pill) */}
         <div style={{ display: 'flex', gap: 4, background: 'rgba(24,24,27,0.8)', padding: 3, borderRadius: 8, border: '1px solid rgba(63,63,70,0.5)' }}>
           <button
             onClick={() => setViewMode('deck')}
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '4px 12px', borderRadius: 6, fontSize: 11, fontWeight: 800,
-              border: 'none', cursor: 'pointer',
-              background: viewMode === 'deck' ? '#6366f1' : 'transparent',
+              border: 'none', cursor: 'pointer', position: 'relative',
+              background: 'transparent',
               color: viewMode === 'deck' ? '#fff' : '#71717a',
-              transition: 'all 0.2s',
+              transition: 'color 0.15s ease',
             }}
           >
-            <Layers size={12} />
-            OPERATIONS DECK
+            {viewMode === 'deck' && (
+              <motion.div
+                layoutId="dashboard-mode-pill"
+                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 32 }}
+                style={{ position: 'absolute', inset: 0, background: '#6366f1', borderRadius: 6, zIndex: 0 }}
+              />
+            )}
+            <Layers size={12} style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>OPERATIONS DECK</span>
           </button>
           <button
             onClick={() => setViewMode('analytics')}
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '4px 12px', borderRadius: 6, fontSize: 11, fontWeight: 800,
-              border: 'none', cursor: 'pointer',
-              background: viewMode === 'analytics' ? '#6366f1' : 'transparent',
+              border: 'none', cursor: 'pointer', position: 'relative',
+              background: 'transparent',
               color: viewMode === 'analytics' ? '#fff' : '#71717a',
-              transition: 'all 0.2s',
+              transition: 'color 0.15s ease',
             }}
           >
-            <BarChart3 size={12} />
-            ANALYTICS HUD
+            {viewMode === 'analytics' && (
+              <motion.div
+                layoutId="dashboard-mode-pill"
+                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 32 }}
+                style={{ position: 'absolute', inset: 0, background: '#6366f1', borderRadius: 6, zIndex: 0 }}
+              />
+            )}
+            <BarChart3 size={12} style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>ANALYTICS HUD</span>
           </button>
         </div>
       </div>
@@ -199,7 +210,7 @@ const Dashboard = ({ onNavigate }) => {
             }}>
               <FleetMap
                 agentPositions={agentPositions}
-                agents={[]}
+                agents={contextAgents}
                 orders={activeOrders}
               />
             </div>

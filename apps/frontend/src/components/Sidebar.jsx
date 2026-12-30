@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   LayoutDashboard, MapPin, Users, Package,
   AlertTriangle, Play, Settings, ShieldCheck,
@@ -15,8 +15,11 @@ const NAV_ITEMS = [
   { id: 'simulator', label: 'Simulator',  icon: Play },
 ];
 
-const NavItem = ({ item, isActive, onClick, anomalyCount }) => {
+const NavItem = ({ item, isActive, onClick, anomalyCount, reducedMotion }) => {
   const showBadge = item.badge && anomalyCount > 0;
+  const springTransition = reducedMotion
+    ? { duration: 0 }
+    : { type: 'spring', stiffness: 420, damping: 32 };
 
   return (
     <motion.button
@@ -56,7 +59,7 @@ const NavItem = ({ item, isActive, onClick, anomalyCount }) => {
       {isActive && (
         <motion.div
           layoutId="nav-bg"
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          transition={springTransition}
           style={{
             position: 'absolute', inset: 0,
             background: 'var(--gradient-primary)',
@@ -70,7 +73,7 @@ const NavItem = ({ item, isActive, onClick, anomalyCount }) => {
       {isActive && (
         <motion.div
           layoutId="nav-glow"
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          transition={springTransition}
           style={{
             position: 'absolute', left: 0, top: '20%', bottom: '20%',
             width: 3,
@@ -105,8 +108,8 @@ const NavItem = ({ item, isActive, onClick, anomalyCount }) => {
             boxShadow: '0 0 10px var(--danger)',
             position: 'relative', zIndex: 1
           }}
-          animate={{ scale: [1, 1.3, 1] }}
-          transition={{ duration: 1.5, repeat: Infinity }}
+          animate={reducedMotion ? undefined : { scale: [1, 1.3, 1] }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 1.5, repeat: Infinity }}
         />
       )}
     </motion.button>
@@ -163,7 +166,10 @@ const UserCard = () => (
   </div>
 );
 
-const Sidebar = ({ currentTab, onTabChange, anomalyCount = 0 }) => (
+const Sidebar = ({ currentTab, onTabChange, anomalyCount = 0 }) => {
+  const reducedMotion = useReducedMotion();
+
+  return (
   <aside
     className="sidebar-area"
     style={{
@@ -215,6 +221,7 @@ const Sidebar = ({ currentTab, onTabChange, anomalyCount = 0 }) => (
           isActive={currentTab === item.id}
           onClick={onTabChange}
           anomalyCount={anomalyCount}
+          reducedMotion={reducedMotion}
         />
       ))}
 
@@ -227,6 +234,7 @@ const Sidebar = ({ currentTab, onTabChange, anomalyCount = 0 }) => (
         isActive={currentTab === 'settings'}
         onClick={onTabChange}
         anomalyCount={0}
+        reducedMotion={reducedMotion}
       />
     </div>
 
@@ -245,6 +253,7 @@ const Sidebar = ({ currentTab, onTabChange, anomalyCount = 0 }) => (
       <p style={{ fontSize: 10, fontWeight: 900, color: '#2ED573', letterSpacing: '0.1em' }}>VERIFIED OPS</p>
     </div>
   </aside>
-);
+  );
+};
 
 export default Sidebar;

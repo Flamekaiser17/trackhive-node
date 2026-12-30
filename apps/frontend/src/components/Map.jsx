@@ -2,23 +2,26 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect } from 'react';
 import L from 'leaflet';
-import { CITY_CENTER } from '../config';
+import { CITY_CENTER, MAP_SETTINGS } from '../config';
 
 /**
  * Titan Map — High-fidelity markers with CSS glow rings
  */
 const createAgentIcon = (status, hasAnomaly, isFocused) => {
-  let color = '#8B8BA7'; 
+  const normalized = (status || '').toLowerCase();
+  let color = '#8B8BA7';
   if (hasAnomaly) color = '#FF4757';
-  else if (status === 'available') color = '#00D4AA';
-  else if (status === 'busy') color = '#6C63FF';
-  else if (status === 'idle') color = '#FFA502';
+  else if (normalized === 'available') color = '#00D4AA';
+  else if (normalized === 'busy') color = '#6C63FF';
+  else if (normalized === 'idle') color = '#FFA502';
+
+  const isActive = hasAnomaly || isFocused || normalized === 'available' || normalized === 'busy';
 
   return L.divIcon({
     className: 'agent-marker-titan',
     html: `
-      <div style="position: relative; width: 14px; height: 14px; display: flex; alignItems: center; justifyContent: center;">
-        <div class="marker-glow ${isFocused ? 'agent-pulse' : ''}" style="--marker-color: ${color}60; background: ${color}20; border: 1.5px solid ${color}40;"></div>
+      <div style="position: relative; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center;">
+        ${isActive ? `<div class="marker-glow ${isFocused ? 'agent-pulse' : ''}" style="--marker-color: ${color}60; background: ${color}20; border: 1.5px solid ${color}40;"></div>` : ''}
         <div style="
           width: 12px; height: 12px; 
           background: ${color}; 
@@ -75,9 +78,9 @@ const Map = ({ agents = [], orders = [], unresolvedAnomalies = [], onAgentClick,
         style={{ width: '100%', height: '100%', background: '#0A0A0F' }}
         zoomControl={false}
       >
-        <TileLayer 
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        <TileLayer
+          url={MAP_SETTINGS.tileLayer}
+          attribution={MAP_SETTINGS.tileAttribution}
         />
         <MapResizer />
         <CenterChanger center={center} />

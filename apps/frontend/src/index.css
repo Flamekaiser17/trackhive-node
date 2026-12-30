@@ -70,6 +70,24 @@ body {
 
 .mono { font-family: 'JetBrains Mono', monospace; }
 
+/* ─── Dark Mode Autofill Fix ────────────────────────────────── */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 100px #111114 inset !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  caret-color: #FFFFFF;
+  border-color: #27272A;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-glow, .agent-pulse, .pulsing-green, .pulsing-red, .blink, .terminal-scan {
+    animation: none !important;
+  }
+}
+
 /* ─── Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar        { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track  { background: transparent; }

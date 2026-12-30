@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { WS_BASE_URL } from '../config';
 
 const useTracking = (onMessage) => {
   const [socket, setSocket] = useState(null);
@@ -9,7 +10,7 @@ const useTracking = (onMessage) => {
     // but Channels AuthMiddlewareStack uses session cookies if present.
     // For local testing, we'll assume the browser has the session or we 
     // can add a ticket-based system.
-    const ws = new WebSocket('ws://localhost:8000/ws/tracking/');
+    const ws = new WebSocket(`${WS_BASE_URL}/ws/tracking/`);
 
     ws.onopen = () => {
       console.log('--- WebSocket Connected ---');

@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import { MAP_SETTINGS } from '../config';
 
 // ── SVG Vehicle Icon Factory ────────────────────────────────────────────────
 
@@ -20,7 +21,7 @@ function makeVehicleIcon(status, speed = 0) {
   let fill, glow, pulseClass;
   if (isAnomaly)       { fill = '#f43f5e'; glow = '#f43f5e60'; pulseClass = 'fleet-pulse-red'; }
   else if (isAvailable){ fill = '#10b981'; glow = '#10b98160'; pulseClass = 'fleet-pulse-green'; }
-  else if (isBusy)     { fill = '#f59e0b'; glow = '#f59e0b50'; pulseClass = ''; }
+  else if (isBusy)     { fill = '#6C63FF'; glow = '#6C63FF50'; pulseClass = 'fleet-pulse-indigo'; }
   else                 { fill = '#6b7280'; glow = '#6b728030'; pulseClass = ''; }
 
   const svg = `
@@ -120,9 +121,9 @@ const FleetMap = ({ agentPositions = {}, agents = [], orders = [] }) => {
         ref={mapRef}
       >
         <TileLayer
-  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-/>
+          url={MAP_SETTINGS.tileLayer}
+          attribution={MAP_SETTINGS.tileAttribution}
+        />
         <InitialView center={center} />
 
         {/* Vehicle Markers */}

@@ -172,7 +172,7 @@ const Simulator = () => {
         
         <div style={{ padding: '12px 20px', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
            <Terminal size={14} color="var(--text-faint)" />
-           <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-faint)', letterSpacing: '0.1em' }}>KERNAL_STDOUT_STREAM</span>
+           <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-faint)', letterSpacing: '0.1em' }}>KERNEL_STDOUT_STREAM</span>
            {isSimulating && <motion.div animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1, repeat: Infinity }} style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
              <Activity size={12} color="#2ED573" /> <span style={{ fontSize: 9, fontWeight: 900, color: '#2ED573' }}>SYNCING</span>
            </motion.div>}
