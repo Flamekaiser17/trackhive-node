@@ -7,6 +7,9 @@
     "apps/backend",
     "apps/frontend"
   ],
+  "prisma": {
+    "schema": "apps/backend/prisma/schema.prisma"
+  },
   "scripts": {
     "start": "npm start --prefix apps/backend",
     "dev": "npm run dev --prefix apps/backend",
