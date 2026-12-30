@@ -193,6 +193,7 @@ const Dashboard = ({ onNavigate }) => {
           {/* Top Telemetry KPI Bar */}
           <MetricsBar
             agentPositions={agentPositions}
+            agents={contextAgents}
             anomalyCount={anomalyCount}
             latencyMs={latencyMs}
             orders={activeOrders}

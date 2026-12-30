@@ -49,17 +49,30 @@ const KPI = ({ icon: Icon, label, value, accent, badge }) => (
   </div>
 );
 
-const MetricsBar = ({ agentPositions = {}, anomalyCount = 0, latencyMs = null, orders = [] }) => {
-  const liveAgentCount = Object.keys(agentPositions).length;
+const MetricsBar = ({ agentPositions = {}, agents = [], anomalyCount = 0, latencyMs = null, orders = [] }) => {
+  const liveAgentCount = useMemo(() => {
+    const liveIds = new Set(Object.keys(agentPositions));
+    agents.forEach((a) => {
+      const s = (a.status || '').toLowerCase();
+      if (s === 'available' || s === 'busy') liveIds.add(String(a.id));
+    });
+    return liveIds.size;
+  }, [agentPositions, agents]);
 
   const avgSpeed = useMemo(() => {
-    const values = Object.values(agentPositions).map((a) => a.speed || 0).filter((s) => s > 0);
+    const liveSpeeds = Object.values(agentPositions).map((a) => a.speed || 0).filter((s) => s > 0);
+    const values = liveSpeeds.length
+      ? liveSpeeds
+      : agents.map((a) => a.speed || a.current_speed || 0).filter((s) => s > 0);
     if (!values.length) return 0;
     return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-  }, [agentPositions]);
+  }, [agentPositions, agents]);
 
   const inFlightOrders = useMemo(() => {
-    return orders.filter((o) => o.status === 'ASSIGNED' || o.status === 'IN_TRANSIT').length;
+    return orders.filter((o) => {
+      const s = (o.status || '').toUpperCase();
+      return s === 'ASSIGNED' || s === 'IN_TRANSIT';
+    }).length;
   }, [orders]);
 
   const latencyLabel = latencyMs != null

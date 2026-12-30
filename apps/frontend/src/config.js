@@ -22,11 +22,24 @@ export const CITY_CENTER = {
   district: 'Delhi-NCR-01',
 };
 
-export const MAP_SETTINGS = {
-  defaultZoom: 13,
-  minZoom: 10,
-  maxZoom: 18,
-  tileLayer: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  tileAttribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-};
+const CARTO_API_KEY = import.meta.env.VITE_CARTO_API_KEY?.trim();
+
+export const MAP_SETTINGS = CARTO_API_KEY
+  ? {
+      defaultZoom: 13,
+      minZoom: 10,
+      maxZoom: 18,
+      useDarkCssFilter: false,
+      tileLayer: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+      tileAttribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    }
+  : {
+      defaultZoom: 13,
+      minZoom: 10,
+      maxZoom: 19,
+      useDarkCssFilter: true,
+      tileLayer: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      tileAttribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    };

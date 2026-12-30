@@ -75,6 +75,7 @@ const Map = ({ agents = [], orders = [], unresolvedAnomalies = [], onAgentClick,
       <MapContainer 
         center={center} 
         zoom={13} 
+        className={MAP_SETTINGS.useDarkCssFilter ? 'dark-osm-map' : ''}
         style={{ width: '100%', height: '100%', background: '#0A0A0F' }}
         zoomControl={false}
       >

@@ -219,6 +219,11 @@ input:-webkit-autofill:active {
   background-color: #0A0A0F !important;
 }
 
+/* Dark-ops tile theme for OpenStreetMap when no Carto API key is set (keeps markers & popups crisp) */
+.dark-osm-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(65%);
+}
+
 .agent-pulse {
   animation: map-pulse 1.5s ease-out infinite !important;
   border-radius: 50%;
