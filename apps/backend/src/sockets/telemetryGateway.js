@@ -7,6 +7,7 @@ import redis from '../config/redis.js';
 import { JWT_SECRET } from '../config/env.js';
 import { anomalyQueue } from '../queues/anomalyQueue.js';
 import { isTokenRevoked } from '../services/tokenBlacklistService.js';
+import { activeWsConnections } from '../utils/metrics.js';
 
 /**
  * Resolves and verifies user identity & role strictly from signed JWT token.
@@ -100,6 +101,7 @@ export function setupTelemetrySocket(httpServer) {
   });
 
   io.on('connection', (socket) => {
+    activeWsConnections.inc();
     console.log(`[Socket.io] Client connected: ${socket.id}`);
 
     const handleJoinRoom = (roomName) => {
@@ -251,6 +253,7 @@ export function setupTelemetrySocket(httpServer) {
     });
 
     socket.on('disconnect', (reason) => {
+      activeWsConnections.dec();
       console.log(`[Socket.io] Client disconnected: ${socket.id} (${reason})`);
     });
   });

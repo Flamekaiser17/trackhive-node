@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import redis from '../config/redis.js';
 import prisma from '../config/prisma.js';
 import { ANOMALY_QUEUE_NAME } from '../queues/anomalyQueue.js';
+import { bullmqJobsTotal } from '../utils/metrics.js';
 
 export function startAnomalyWorker() {
   const worker = new Worker(
@@ -42,10 +43,12 @@ export function startAnomalyWorker() {
   );
 
   worker.on('completed', (job) => {
+    bullmqJobsTotal.inc({ queue: ANOMALY_QUEUE_NAME, status: 'completed' });
     console.log(`[Worker] Job ${job.id} completed successfully`);
   });
 
   worker.on('failed', (job, err) => {
+    bullmqJobsTotal.inc({ queue: ANOMALY_QUEUE_NAME, status: 'failed' });
     console.error(`[Worker] Job ${job?.id} failed with error:`, err?.message);
   });
 
