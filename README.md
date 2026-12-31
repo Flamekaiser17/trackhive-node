@@ -27,11 +27,16 @@ graph TD
         BullMQ_Worker[BullMQ Decoupled Anomaly Worker]
         Lock_Service[Redis Distributed Mutex Service]
         Cache_Service[Multi-Tier Cache Layer]
+        Metrics_EP[Prometheus /metrics Exporter]
+    end
+
+    subgraph "Observability & CI/CD"
+        Grafana_Cloud[Grafana Alloy + Grafana Cloud]
     end
 
     subgraph "Data & State Tier"
         Supabase_PG[(Supabase PostgreSQL: ACID Persistent Store)]
-        Upstash_Redis[(Upstash Redis: GEO Index, Cache & BullMQ)]
+        Upstash_Redis[(Upstash Redis: GEO Index, Cache, Pub/Sub & BullMQ)]
     end
 
     Driver_App -->|agent:telemetry ws| Socket_GW
@@ -40,12 +45,13 @@ graph TD
     Socket_GW -->|speed > 100 km/h| BullMQ_Worker
     BullMQ_Worker -->|Persist Anomaly Log| Supabase_PG
 
-    Admin_UI <-->|REST API| Express_API
+    Admin_UI <-->|REST API + JWT| Express_API
     Express_API -->|Read-Through Cache| Cache_Service
     Cache_Service <-->|10s TTL| Upstash_Redis
     Express_API -->|Prisma ORM| Supabase_PG
     Express_API -->|Auto-Assign Lock| Lock_Service
     Lock_Service <-->|SET NX EX| Upstash_Redis
+    Grafana_Cloud -->|Scrape /metrics| Metrics_EP
 ```
 
 ### Architectural Highlights
@@ -63,12 +69,45 @@ graph TD
 | :--- | :--- | :--- |
 | **Runtime** | Node.js (ES Modules) | Clean, lightweight native ESM architecture |
 | **HTTP Framework** | Express 4 | Modular controllers, routes, and middlewares |
-| **Real-time Gateway** | Socket.io 4 | Sub-second bidirectional telemetry broadcasting |
+| **Real-time Gateway** | Socket.io 4 + Redis Adapter | Sub-second bidirectional telemetry & Pub/Sub horizontal scaling |
 | **Database & ORM** | PostgreSQL (Supabase) + Prisma | ACID transaction safety, relational schema, migrations |
-| **Cache & State** | Upstash Redis | Geospatial indexing (`GEOADD`/`GEOSEARCH`), Mutex, caching |
+| **Cache & State** | Upstash Redis | Geospatial indexing (`GEOADD`/`GEOSEARCH`), Mutex, caching, token blacklist |
+| **Auth & Security** | JWT + Bcrypt + Helmet + Zod | Dual-token rotation, Redis logout revocation, RBAC & rate limiting |
 | **Task Queue** | BullMQ | Decoupled background anomaly persistence |
-| **Frontend UI** | React 19 + Vite + Leaflet | Dark-mode Logistics Operations Deck (CartoDB Dark Matter) |
+| **Observability** | Prometheus (`prom-client`) + Grafana Cloud | Route latency histograms, WebSocket gauge, BullMQ counters & Event Loop lag |
+| **CI/CD** | GitHub Actions | Automated Prisma validation, unit/security tests & frontend build gate |
+| **Frontend UI** | React 19 + Vite + Leaflet | Dark-mode Logistics Operations Deck (Delhi NCR) |
 | **Load Testing** | Autocannon | High-concurrency Node.js benchmark suite |
+
+---
+
+## 📊 Production Observability (Prometheus + Grafana Cloud)
+
+TrackHive exposes real-time runtime and business telemetry at **`GET /metrics`** using `prom-client` (with an isolated registry), scraped via **Grafana Alloy** into **Grafana Cloud**.
+
+### Instrumented Metrics
+| Metric | Type | Description |
+| :--- | :--- | :--- |
+| `http_request_duration_ms` | Histogram | API latency across buckets (`5ms`–`5000ms`), labeled by `method`, `route`, `status_code` |
+| `trackhive_active_ws_connections` | Gauge | Live connected Socket.IO telemetry & dashboard clients |
+| `trackhive_bullmq_jobs_total` | Counter | Completed vs failed background anomaly jobs (`queue`, `status`) |
+| `nodejs_eventloop_lag_p99_seconds` | Gauge | Event loop responsiveness & GC / heap memory (`collectDefaultMetrics`) |
+
+- **High-Cardinality Protection:** Express routes normalize to parameterized templates (`/api/orders/:orderId/auto-assign`), and unmatched 404 paths collapse into `UNMATCHED` so arbitrary bot traffic cannot bloat Prometheus memory.
+- **Optional Scrape Auth:** Production scrapes support `METRICS_TOKEN` Bearer verification (`Authorization: Bearer <token>`).
+
+### Live Dashboards & Screenshots
+
+#### 1. Grafana Cloud — TrackHive Observability (`trackhive-api.onrender.com`)
+![TrackHive Grafana Observability Dashboard](docs/grafana-observability.png)
+
+![TrackHive Grafana Live Route Latency & Event Loop Lag](docs/grafana-metrics-detail.png)
+
+#### 2. Live Operations Deck (Delhi NCR Telemetry Map)
+![TrackHive Operations Deck](docs/operations-deck-map.jpg)
+
+#### 3. Chaos Hub v4.2 — Real-Time Fleet Simulator
+![TrackHive Chaos Hub Simulator](docs/chaos-hub-simulator.jpg)
 
 ---
 
@@ -115,13 +154,15 @@ npm run test:load
 - Redis connection string (e.g. Upstash or local Redis)
 
 ### 2. Environment Configuration
-Create a `.env` file in the root directory:
+Create a `.env` file in `apps/backend/` (or root):
 ```env
 PORT=5000
 NODE_ENV=development
 DATABASE_URL="postgresql://user:password@host:6543/postgres?pgbouncer=true"
 DIRECT_URL="postgresql://user:password@host:5432/postgres"
 REDIS_URL="rediss://default:token@host:6379"
+JWT_SECRET="replace_with_strong_random_access_secret"
+JWT_REFRESH_SECRET="replace_with_strong_random_refresh_secret"
 ```
 
 ### 3. Install Dependencies & Generate Prisma Client
