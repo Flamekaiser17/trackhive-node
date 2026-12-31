@@ -5,6 +5,7 @@ import { ANOMALY_QUEUE_NAME } from '../queues/anomalyQueue.js';
 import { bullmqJobsTotal } from '../utils/metrics.js';
 
 export function startAnomalyWorker() {
+  const workerConnection = redis.duplicate();
   const worker = new Worker(
     ANOMALY_QUEUE_NAME,
     async (job) => {
@@ -39,8 +40,12 @@ export function startAnomalyWorker() {
         throw err;
       }
     },
-    { connection: redis }
+    { connection: workerConnection }
   );
+
+  worker.on('closed', () => {
+    workerConnection.disconnect();
+  });
 
   worker.on('completed', (job) => {
     bullmqJobsTotal.inc({ queue: ANOMALY_QUEUE_NAME, status: 'completed' });
